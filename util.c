@@ -75,6 +75,33 @@ void get_hostname(void)
 	snprintf(mdns_hostname_local, sizeof(mdns_hostname_local), "%s.local", utsname.nodename);
 }
 
+void mdns_hostname_rename(void)
+{
+	char base[HOSTNAME_LEN];
+	unsigned long n = 1;
+	char *dash;
+
+	snprintf(base, sizeof(base), "%s", umdns_host_label);
+
+	dash = strrchr(base, '-');
+	if (dash != NULL) {
+		char *s = dash + 1;
+		char *p = s;
+
+		while (*p >= '0' && *p <= '9')
+			p++;
+
+		if (p != s && *p == '\0' && p - s <= 9) {
+			n = strtoul(s, NULL, 10);
+			*dash = '\0';
+		}
+	}
+
+	snprintf(umdns_host_label, sizeof(umdns_host_label), "%.*s-%lu",
+		 (int)(sizeof(umdns_host_label) - 32), base, n + 1);
+	snprintf(mdns_hostname_local, sizeof(mdns_hostname_local), "%s.local", umdns_host_label);
+}
+
 time_t monotonic_time(void)
 {
 	struct timespec ts;
