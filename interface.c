@@ -557,6 +557,7 @@ error:
 		goto retry;
 	}
 	close(ufd[type].fd);
+	ufd[type].fd = -1;
 	return -1;
 }
 
