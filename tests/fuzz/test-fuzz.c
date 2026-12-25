@@ -32,7 +32,6 @@ static void fuzz_dns_handle_packet(uint8_t *input, size_t size)
 {
 	struct sockaddr from;
 	struct interface iface;
-	struct cache_service *s, *t;
 
 	memset(&from, 0, sizeof(from));
 	memset(&iface, 0, sizeof(iface));
@@ -40,8 +39,8 @@ static void fuzz_dns_handle_packet(uint8_t *input, size_t size)
 	cache_init();
 	dns_handle_packet(&iface, &from, 1922, input, size);
 
-	avl_for_each_element_safe(&services, s, avl, t)
-		cache_service_free(s);
+	/* Records point to iface, which lives on this stack frame */
+	cache_cleanup(NULL);
 }
 
 int LLVMFuzzerTestOneInput(const uint8_t *input, size_t size)

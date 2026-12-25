@@ -386,6 +386,25 @@ void cache_answer(struct interface *iface, struct sockaddr *from, uint8_t *base,
 	}
 
 	r = cache_record_find(name, a->type, port, dlen, rdata);
+	/*
+	 * TXT and SRV records are found by name only, the data may have changed.
+	 * Only the interface that owns the record may replace it. Another network
+	 * may use the same name for something else, so do not let it keep the
+	 * record alive or say goodbye to it either.
+	 */
+	if (r &&
+	    (r->rdlength != dlen || r->txt_len != tlen ||
+	     (dlen && memcmp(r->rdata, rdata, dlen)) ||
+	     (tlen && memcmp(r->txt, rdata_buffer, tlen)))) {
+		if (r->iface->ifindex != iface->ifindex)
+			return;
+
+		if (a->ttl) {
+			cache_record_free(r);
+			r = NULL;
+		}
+	}
+
 	if (r) {
 		if (!a->ttl) {
 			DBG(1, "D -> %s %s ttl:%d\n", dns_type_string(r->type), r->record, r->ttl);
@@ -420,6 +439,7 @@ void cache_answer(struct interface *iface, struct sockaddr *from, uint8_t *base,
 	r->ttl = a->ttl;
 	r->port = port;
 	r->rdlength = dlen;
+	r->txt_len = tlen;
 	r->time = now;
 	r->iface = iface;
 	if (interface_ipv6(iface))
