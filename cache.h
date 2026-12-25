@@ -40,6 +40,7 @@ struct cache_record {
 	uint32_t ttl;
 	int port;
 	const char *txt;
+	size_t txt_len;
 	const uint8_t *rdata;
 	uint16_t rdlength;
 	time_t time;
