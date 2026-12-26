@@ -28,7 +28,6 @@
 #include <string.h>
 #include <unistd.h>
 #include <stdio.h>
-#include <errno.h>
 
 #include <libubox/usock.h>
 #include <libubox/uloop.h>
@@ -42,8 +41,6 @@
 #include "service.h"
 
 static struct uloop_fd ufd[] = {
-	[SOCK_UC_IPV4] = { .fd = -1 },
-	[SOCK_UC_IPV6] = { .fd = -1 },
 	[SOCK_MC_IPV4] = { .fd = -1 },
 	[SOCK_MC_IPV6] = { .fd = -1 },
 };
@@ -78,10 +75,8 @@ interface_send_packet4(struct interface *iface, struct sockaddr_in *to, struct i
 	pkti->ipi_ifindex = iface->ifindex;
 
 	fd = ufd[iface->type].fd;
-	if (interface_multicast(iface)) {
+	if (!to) {
 		a.sin_addr.s_addr = inet_addr(MCAST_ADDR);
-		if (to)
-			fprintf(stderr, "Ignoring IPv4 address for multicast interface\n");
 	} else {
 		a.sin_addr.s_addr = to->sin_addr.s_addr;
 		a.sin_port = to->sin_port;
@@ -121,12 +116,11 @@ interface_send_packet6(struct interface *iface, struct sockaddr_in6 *to, struct 
 	pkti->ipi6_ifindex = iface->ifindex;
 
 	fd = ufd[iface->type].fd;
-	if (interface_multicast(iface)) {
+	if (!to) {
 		inet_pton(AF_INET6, MCAST_ADDR6, &a.sin6_addr);
-		if (to)
-			fprintf(stderr, "Ignoring IPv6 address for multicast interface\n");
 	} else {
 		a.sin6_addr = to->sin6_addr;
+		a.sin6_port = to->sin6_port;
 	}
 
 	return sendmsg(fd, &m, 0);
@@ -135,15 +129,9 @@ interface_send_packet6(struct interface *iface, struct sockaddr_in6 *to, struct 
 int
 interface_send_packet(struct interface *iface, struct sockaddr *to, struct iovec *iov, int iov_len)
 {
-	if (!interface_multicast(iface) && !to) {
-		fprintf(stderr, "No IP address specified for unicast interface\n");
-		errno = EINVAL;
-		return -1;
-	}
-
 	if (debug > 1) {
 		fprintf(stderr, "TX ipv%d: %s\n", interface_ipv6(iface) ? 6 : 4, iface->name);
-		fprintf(stderr, "  multicast: %d\n", interface_multicast(iface));
+		fprintf(stderr, "  multicast: %d\n", !to);
 	}
 
 	if (interface_ipv6(iface))
@@ -257,7 +245,6 @@ read_socket4(struct uloop_fd *u, unsigned int events)
 		char buf[256];
 
 		fprintf(stderr, "RX ipv4: %s\n", iface->name);
-		fprintf(stderr, "  multicast: %d\n", interface_multicast(iface));
 		inet_ntop(AF_INET, &from.sin_addr, buf, 256);
 		fprintf(stderr, "  src %s:%d\n", buf, ntohs(from.sin_port));
 		inet_ntop(AF_INET, &inp->ipi_spec_dst, buf, 256);
@@ -279,7 +266,7 @@ read_socket4(struct uloop_fd *u, unsigned int events)
 	if (!valid_src)
 		return;
 
-	dns_handle_packet(iface, (struct sockaddr *) &from, ntohs(from.sin_port), buffer, len);
+	dns_handle_packet(iface, (struct sockaddr *) &from, buffer, len);
 }
 
 static void
@@ -349,7 +336,6 @@ read_socket6(struct uloop_fd *u, unsigned int events)
 		char buf[256];
 
 		fprintf(stderr, "RX ipv6: %s\n", iface->name);
-		fprintf(stderr, "  multicast: %d\n", interface_multicast(iface));
 		inet_ntop(AF_INET6, &from.sin6_addr, buf, 256);
 		fprintf(stderr, "  src %s:%d\n", buf, ntohs(from.sin6_port));
 		inet_ntop(AF_INET6, &inp->ipi6_addr, buf, 256);
@@ -369,7 +355,7 @@ read_socket6(struct uloop_fd *u, unsigned int events)
 	if (!valid_src)
 		return;
 
-	dns_handle_packet(iface, (struct sockaddr *) &from, ntohs(from.sin6_port), buffer, len);
+	dns_handle_packet(iface, (struct sockaddr *) &from, buffer, len);
 }
 
 static int
@@ -422,15 +408,12 @@ interface_mcast_setup6(struct interface *iface)
 
 static void interface_start(struct interface *iface)
 {
-	if (iface->type & SOCKTYPE_BIT_UNICAST)
-		return;
-
 	if (iface->type & SOCKTYPE_BIT_IPV6)
 		interface_mcast_setup6(iface);
 	else
 		interface_mcast_setup4(iface);
 
-	dns_send_question(iface, NULL, C_DNS_SD, TYPE_PTR, 0);
+	dns_send_question(iface, C_DNS_SD, TYPE_PTR, 0);
 	announce_init(iface);
 }
 
@@ -508,9 +491,6 @@ static int interface_init_socket(enum umdns_socket_type type, bool *mcast)
 	setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &yes, sizeof(yes));
 
 	switch (type) {
-	case SOCK_UC_IPV4:
-	case SOCK_UC_IPV6:
-		break;
 	case SOCK_MC_IPV4:
 		setsockopt(fd, IPPROTO_IP, IP_MULTICAST_TTL, &ttl, sizeof(ttl));
 		setsockopt(fd, IPPROTO_IP, IP_TTL, &ittl, sizeof(ittl));
@@ -518,8 +498,8 @@ static int interface_init_socket(enum umdns_socket_type type, bool *mcast)
 		local.sin_port = htons(MCAST_PORT);
 		break;
 	case SOCK_MC_IPV6:
-		setsockopt(fd, IPPROTO_IPV6, IPV6_MULTICAST_HOPS, &ttl, sizeof(ttl));
-		setsockopt(fd, IPPROTO_IPV6, IPV6_UNICAST_HOPS, &ttl, sizeof(ttl));
+		setsockopt(fd, IPPROTO_IPV6, IPV6_MULTICAST_HOPS, &ittl, sizeof(ittl));
+		setsockopt(fd, IPPROTO_IPV6, IPV6_UNICAST_HOPS, &ittl, sizeof(ittl));
 		setsockopt(fd, IPPROTO_IPV6, IPV6_V6ONLY, &yes, sizeof(yes));
 		setsockopt(fd, IPPROTO_IPV6, IPV6_MULTICAST_LOOP, &no, sizeof(no));
 		local6.sin6_port = htons(MCAST_PORT);
@@ -640,25 +620,11 @@ int interface_add(const char *name)
 
 	freeifaddrs(ifap);
 
-	if (addr4.n_addr) {
-		size_t addr_size = addr4.n_addr * sizeof(*addr4.v4);
-		void *addr_dup = malloc(addr_size);
-
-		memcpy(addr_dup, addr4.v4, addr_size);
-		__interface_add(name, SOCK_UC_IPV4, &addr4);
-		addr4.v4 = addr_dup;
+	if (addr4.n_addr)
 		__interface_add(name, SOCK_MC_IPV4, &addr4);
-	}
 
-	if (addr6.n_addr) {
-		size_t addr_size = addr6.n_addr * sizeof(*addr6.v6);
-		void *addr_dup = malloc(addr_size);
-
-		memcpy(addr_dup, addr6.v6, addr_size);
-		__interface_add(name, SOCK_UC_IPV6, &addr6);
-		addr6.v6 = addr_dup;
+	if (addr6.n_addr)
 		__interface_add(name, SOCK_MC_IPV6, &addr6);
-	}
 
 	return !addr4.n_addr && !addr6.n_addr;
 }
@@ -667,12 +633,11 @@ void interface_shutdown(void)
 {
 	struct interface *iface;
 
-	vlist_for_each_element(&interfaces, iface, node)
-		if (interface_multicast(iface)) {
-			dns_reply_a(iface, NULL, 0, NULL);
-			dns_reply_a_additional(iface, NULL, 0);
-			service_announce_services(iface, NULL, 0);
-		}
+	vlist_for_each_element(&interfaces, iface, node) {
+		dns_reply_a(iface, NULL, 0, NULL);
+		dns_reply_a_additional(iface, NULL, 0);
+		service_announce_services(iface, NULL, 0);
+	}
 
 	for (size_t i = 0; i < ARRAY_SIZE(ufd); i++) {
 		uloop_fd_delete(&ufd[i]);

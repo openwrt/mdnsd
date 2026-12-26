@@ -128,7 +128,7 @@ cache_gc_timer(struct uloop_timeout *timeout)
 			continue;
 		}
 		r->refresh += 50;
-		dns_send_question(r->iface, (struct sockaddr *)&r->from, r->record, r->type, 0);
+		dns_send_question(r->iface, r->record, r->type, 0);
 	}
 
 	avl_for_each_element_safe(&services, s, avl, t) {
@@ -281,9 +281,8 @@ cache_host_is_known(char *record)
 	return 0;
 }
 
-void cache_answer(struct interface *iface, struct sockaddr *from, uint8_t *base,
-		  int blen, char *name, struct dns_answer *a, uint8_t *rdata,
-		  int flush)
+void cache_answer(struct interface *iface, uint8_t *base, int blen, char *name,
+		  struct dns_answer *a, uint8_t *rdata, int flush)
 {
 	struct dns_srv_data *dsd = (struct dns_srv_data *) rdata;
 	struct cache_record *r;
@@ -422,10 +421,6 @@ void cache_answer(struct interface *iface, struct sockaddr *from, uint8_t *base,
 	r->rdlength = dlen;
 	r->time = now;
 	r->iface = iface;
-	if (interface_ipv6(iface))
-		memcpy(&r->from, from, sizeof(struct sockaddr_in6));
-	else
-		memcpy(&r->from, from, sizeof(struct sockaddr_in));
 	r->refresh = 50;
 
 	if (tlen)
