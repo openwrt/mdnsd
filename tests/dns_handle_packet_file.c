@@ -38,7 +38,7 @@ static void fuzz_dns_handle_packet(uint8_t *input, size_t size)
 	memset(&iface, 0, sizeof(iface));
 
 	cache_init();
-	dns_handle_packet(&iface, &from, 1922, input, size);
+	dns_handle_packet(&iface, &from, input, size);
 
 	avl_for_each_element_safe(&services, s, avl, t)
 		cache_service_free(s);

@@ -44,7 +44,6 @@ struct cache_record {
 	uint16_t rdlength;
 	time_t time;
 	struct interface *iface;
-	struct sockaddr_storage from;
 	int refresh;
 };
 
@@ -55,9 +54,8 @@ extern int cache_entries_max;
 int cache_init(void);
 void cache_update(void);
 void cache_cleanup(struct interface *iface);
-void cache_answer(struct interface *iface, struct sockaddr *from, uint8_t *base,
-		  int blen, char *name, struct dns_answer *a, uint8_t *rdata,
-		  int flush);
+void cache_answer(struct interface *iface, uint8_t *base, int blen, char *name,
+		  struct dns_answer *a, uint8_t *rdata, int flush);
 int cache_host_is_known(char *record);
 void cache_dump_records(struct blob_buf *buf, const char *name, int array,
 			const char **hostname);
