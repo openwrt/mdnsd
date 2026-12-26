@@ -490,8 +490,7 @@ static int interface_init_socket(enum umdns_socket_type type, bool *mcast)
 	struct sockaddr_in local = {
 		.sin_family = AF_INET
 	};
-	uint8_t ttl = 255;
-	int ittl = 255;
+	int ttl = 255;
 	int yes = 1;
 	int no = 0;
 	int fd;
@@ -513,7 +512,7 @@ static int interface_init_socket(enum umdns_socket_type type, bool *mcast)
 		break;
 	case SOCK_MC_IPV4:
 		setsockopt(fd, IPPROTO_IP, IP_MULTICAST_TTL, &ttl, sizeof(ttl));
-		setsockopt(fd, IPPROTO_IP, IP_TTL, &ittl, sizeof(ittl));
+		setsockopt(fd, IPPROTO_IP, IP_TTL, &ttl, sizeof(ttl));
 		setsockopt(fd, IPPROTO_IP, IP_MULTICAST_LOOP, &no, sizeof(no));
 		local.sin_port = htons(MCAST_PORT);
 		break;
