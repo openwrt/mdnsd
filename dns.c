@@ -208,12 +208,11 @@ static void dns_packet_broadcast(void)
 }
 
 void
-dns_send_question(struct interface *iface, struct sockaddr *to,
-		  const char *question, int type, int multicast)
+dns_send_question(struct interface *iface, const char *question, int type, int multicast)
 {
 	dns_packet_init();
 	dns_packet_question(question, type);
-	dns_packet_send(iface, to, true, multicast);
+	dns_packet_send(iface, NULL, true, multicast);
 }
 
 static void
@@ -413,9 +412,8 @@ dns_consume_name(const uint8_t *base, int blen, uint8_t **data, int *len)
 	return name_buffer;
 }
 
-static int parse_answer(struct interface *iface, struct sockaddr *from,
-			uint8_t *buffer, int len, uint8_t **b, int *rlen,
-			int cache)
+static int parse_answer(struct interface *iface, uint8_t *buffer, int len,
+			uint8_t **b, int *rlen, int cache)
 {
 	char *name = dns_consume_name(buffer, len, b, rlen);
 	struct dns_answer *a;
@@ -445,7 +443,7 @@ static int parse_answer(struct interface *iface, struct sockaddr *from,
 	*b += a->rdlength;
 
 	if (cache)
-		cache_answer(iface, from, buffer, len, name, a, rdata, a->class & CLASS_FLUSH);
+		cache_answer(iface, buffer, len, name, a, rdata, a->class & CLASS_FLUSH);
 
 	return 0;
 }
@@ -605,13 +603,8 @@ parse_question(struct interface *iface, struct sockaddr *from, char *name, struc
 	char *host, *host6;
 
 	/* TODO: Multicast if more than one quarter of TTL has passed */
-	if (is_unicast) {
+	if (is_unicast)
 		to = from;
-		if (interface_multicast(iface))
-			iface = interface_get(iface->name, iface->type | SOCKTYPE_BIT_UNICAST);
-		if (!iface)
-			return;
-	}
 
 	DBG(1, "Q -> %s %s\n", dns_type_string(q->type), name);
 
@@ -687,7 +680,7 @@ parse_question(struct interface *iface, struct sockaddr *from, char *name, struc
 }
 
 void
-dns_handle_packet(struct interface *iface, struct sockaddr *from, uint16_t port, uint8_t *buffer, int len)
+dns_handle_packet(struct interface *iface, struct sockaddr *from, uint8_t *buffer, int len)
 {
 	struct dns_header *h;
 	uint8_t *b = buffer;
@@ -698,10 +691,6 @@ dns_handle_packet(struct interface *iface, struct sockaddr *from, uint16_t port,
 		fprintf(stderr, "dropping: bad header\n");
 		return;
 	}
-
-	if (h->questions && !interface_multicast(iface) && port != MCAST_PORT)
-		/* silently drop unicast questions that dont originate from port 5353 */
-		return;
 
 	while (h->questions-- > 0) {
 		char *name = dns_consume_name(buffer, len, &b, &rlen);
@@ -726,15 +715,15 @@ dns_handle_packet(struct interface *iface, struct sockaddr *from, uint16_t port,
 		return;
 
 	while (h->answers-- > 0)
-		if (parse_answer(iface, from, buffer, len, &b, &rlen, 1))
+		if (parse_answer(iface, buffer, len, &b, &rlen, 1))
 			return;
 
 	while (h->authority-- > 0)
-		if (parse_answer(iface, from, buffer, len, &b, &rlen, 1))
+		if (parse_answer(iface, buffer, len, &b, &rlen, 1))
 			return;
 
 	while (h->additional-- > 0)
-		if (parse_answer(iface, from, buffer, len, &b, &rlen, 1))
+		if (parse_answer(iface, buffer, len, &b, &rlen, 1))
 			return;
 
 }

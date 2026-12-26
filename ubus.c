@@ -316,12 +316,12 @@ umdns_query(struct ubus_context *ctx, struct ubus_object *obj,
 		if (!iface_v4 && !iface_v6) {
 			struct interface *iface;
 			vlist_for_each_element(&interfaces, iface, node)
-				dns_send_question(iface, NULL, question, type, 1);
+				dns_send_question(iface, question, type, 1);
 		} else {
 			if (iface_v4)
-				dns_send_question(iface_v4, NULL, question, type, 1);
+				dns_send_question(iface_v4, question, type, 1);
 			if (iface_v6)
-				dns_send_question(iface_v6, NULL, question, type, 1);
+				dns_send_question(iface_v6, question, type, 1);
 		}
 
 		return UBUS_STATUS_OK;
